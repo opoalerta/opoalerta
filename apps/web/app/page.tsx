@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { getBaseUrl } from "@/lib/site";
-import { buscarConvocatorias, getEstado, getFacetas } from "@/lib/db";
+import { CCAA_NOMBRE } from "@/lib/ccaa";
+import { buscarConvocatorias, getCierranPronto, getEstado, getFacetas } from "@/lib/db";
+import { ConvocatoriaCard } from "./components/ConvocatoriaCard";
 import { Container } from "./components/Container";
 import { ConvocatoriaSearch } from "./components/ConvocatoriaSearch";
+import { estaDesfasada } from "./components/EstadoTable";
 import { FeatureBlock } from "./components/FeatureBlock";
 import { JsonLd } from "./components/JsonLd";
 
@@ -28,7 +31,13 @@ export const metadata = {
  * roto seguía anunciándose como activo aunque el CI ya hubiera abierto su
  * incidencia. Lo mismo que ya hace /sobre: preguntarle a la base.
  */
-function estadoLabel(estado: string | null): { texto: string; clase: string } {
+function estadoLabel(
+  estado: string | null,
+  desfasada: boolean,
+): { texto: string; clase: string } {
+  if (desfasada && estado !== "error") {
+    return { texto: "sin leer +48 h", clase: "bg-warning-bg text-warning" };
+  }
   if (estado === "ok") return { texto: "activo", clase: "bg-success-bg text-success" };
   if (estado === "error") {
     return { texto: "con incidencia", clase: "bg-danger-bg text-danger" };
@@ -45,12 +54,12 @@ const FAQ = [
   {
     question: "¿De dónde sacáis las convocatorias?",
     answer:
-      "Directamente de los boletines oficiales: BOE y, progresivamente, los 19 boletines autonómicos. Cada convocatoria incluye enlace y fecha de la fuente original.",
+      "Directamente de los boletines oficiales: el BOE, los boletines autonómicos que ya cubrimos, el CIDO de la Diputació de Barcelona y EPSO para las oposiciones de la Unión Europea. Cada convocatoria incluye enlace y fecha de la fuente original.",
   },
   {
     question: "¿Cómo puedo recibir alertas?",
     answer:
-      "Puedes suscribirte por email desde la página principal. Guarda una búsqueda con tus filtros y te avisamos cuando salga una convocatoria que encaje contigo.",
+      "Por email o por Telegram, desde el buscador de esta página. Guarda una búsqueda con tus filtros y te avisamos cuando salga una convocatoria que encaje contigo. Si no quieres dar ningún dato, tienes el feed RSS.",
   },
   {
     question: "¿Puedo contribuir o replicar el proyecto?",
@@ -59,12 +68,27 @@ const FAQ = [
   },
 ];
 
+function instanteRender(): number {
+  return Date.now();
+}
+
 export default async function Home() {
   // Solo la primera tanda: el filtrado vive en Postgres, así que la página ya
   // no tiene que cargar con todo el catálogo para poder buscar dentro de él.
   const primeraTanda = await buscarConvocatorias({}, { cacheable: true });
   const facetas = await getFacetas();
   const estado = await getEstado();
+  const cierranPronto = await getCierranPronto();
+  // Se regenera al acabar cada ingesta: este «ahora» es la hora de esa ingesta.
+  const ahora = instanteRender();
+
+  // Comunidades sin ningún dato todavía: las que la portada promete «cubrir»
+  // y aún no tienen boletín. Sale de la tabla, no de una lista a mano que se
+  // quede vieja en cuanto entre el siguiente scraper.
+  const sinCobertura = Object.entries(CCAA_NOMBRE)
+    .filter(([codigo]) => !facetas.ccaas.includes(codigo))
+    .map(([, nombre]) => nombre)
+    .sort((a, b) => a.localeCompare(b, "es-ES"));
 
   const baseUrl = getBaseUrl();
 
@@ -170,6 +194,29 @@ export default async function Home() {
         </Container>
       </section>
 
+      {cierranPronto.length > 0 && (
+        <section aria-labelledby="cierran-pronto" className="border-t border-border py-10">
+          <Container>
+            <div className="mb-4">
+              <h2 id="cierran-pronto" className="text-2xl font-bold text-navy">
+                Cierran pronto
+              </h2>
+              <p className="mt-1 text-slate">
+                Plazos que terminan en los próximos siete días, contados desde la última
+                actualización. Solo las que dan una fecha exacta.
+              </p>
+            </div>
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {cierranPronto.map((c) => (
+                <li key={c.id}>
+                  <ConvocatoriaCard convocatoria={c} />
+                </li>
+              ))}
+            </ul>
+          </Container>
+        </section>
+      )}
+
       <section className="bg-cream py-16">
         <Container>
           <div className="mb-10">
@@ -180,7 +227,7 @@ export default async function Home() {
           </div>
           <div className="grid gap-8 md:grid-cols-3">
             <FeatureBlock number="1" title="Ingesta diaria">
-              Cada madrugada descargamos los sumarios de los boletines oficiales con
+              Cada día descargamos los sumarios de los boletines oficiales con
               GitHub Actions. Si un boletín cambia de formato, se abre automáticamente
               una incidencia etiquetada como <code>scraper-roto</code>.
             </FeatureBlock>
@@ -206,7 +253,7 @@ export default async function Home() {
           </div>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {estado.map((f) => {
-              const etiqueta = estadoLabel(f.estado);
+              const etiqueta = estadoLabel(f.estado, estaDesfasada(f, ahora));
               return (
                 <li
                   key={f.fuente_codigo}
@@ -227,13 +274,16 @@ export default async function Home() {
               );
             })}
           </ul>
-          <p className="mt-4 text-sm text-slate">
-            El objetivo es cubrir los 19 boletines autonómicos. Si falta el tuyo, puedes{" "}
-            <a href="https://github.com/opoalerta/opoalerta/blob/main/docs/guia-nueva-ccaa.md">
-              añadirlo siguiendo esta guía
-            </a>
-            .
-          </p>
+          {sinCobertura.length > 0 && (
+            <p className="mt-4 text-sm text-slate">
+              Todavía sin boletín propio: <strong className="text-ink">{sinCobertura.join(", ")}</strong>.
+              Sus convocatorias solo aparecen si salen también en el BOE. Si es la tuya, puedes{" "}
+              <a href="https://github.com/opoalerta/opoalerta/blob/main/docs/guia-nueva-ccaa.md">
+                añadirla siguiendo esta guía
+              </a>
+              .
+            </p>
+          )}
         </Container>
       </section>
 

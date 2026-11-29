@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getConvocatoriaById, getConvocatoriaIds, type ConvocatoriaDetalle } from "@/lib/db";
+import { getConvocatoriaById, getConvocatoriaIds, getEstado, type ConvocatoriaDetalle } from "@/lib/db";
 import { CCAA_NOMBRE } from "@/lib/ccaa";
 import { getBaseUrl } from "@/lib/site";
 import { tituloCorto } from "@/lib/titulo";
 import { Container } from "../../components/Container";
 import { JsonLd } from "../../components/JsonLd";
+import { AnadirCalendario, DiasRestantes } from "../../components/PlazoAcciones";
 
 // Una convocatoria publicada ya no cambia: el organismo, el plazo y el enlace
 // oficial son los del boletín. Con `force-dynamic` cada visita golpeaba Postgres
@@ -192,6 +193,19 @@ export default async function ConvocatoriaPage({
   const ambito = getAmbito(conv);
 
   const validThrough = getValidThrough(conv);
+  // Nombre completo del boletín: «boib» a secas no le dice nada a nadie. Sale de
+  // la misma lectura cacheada que usa el pie, así que no cuesta otra consulta.
+  const nombreFuente =
+    (await getEstado()).find((f) => f.fuente_codigo === conv.fuente_codigo)?.nombre ?? null;
+
+  // Lo que el enriquecimiento haya sacado del texto. Solo se pinta lo que
+  // consta: una casilla con «—» no informa de nada.
+  const extras: [string, string][] = [];
+  if (conv.cuerpo) extras.push(["Cuerpo o escala", conv.cuerpo]);
+  if (conv.grupo) extras.push(["Grupo", conv.grupo]);
+  if (conv.num_plazas !== null) extras.push(["Plazas", String(conv.num_plazas)]);
+  if (conv.tipo_acceso) extras.push(["Acceso", conv.tipo_acceso]);
+  if (conv.titulacion_requerida) extras.push(["Titulación", conv.titulacion_requerida]);
 
   // Search Console avisa de tres campos recomendados que aquí no se rellenan a
   // propósito, y que no hay que "arreglar" inventándolos:
@@ -274,7 +288,9 @@ export default async function ConvocatoriaPage({
         <span className="text-slate">· Publicada el {fmtFecha(conv.fecha_publicacion)}</span>
       </div>
 
-      <h1 className="mb-4 text-3xl font-bold leading-tight text-navy sm:text-4xl">
+      {/* Era text-4xl: con títulos oficiales de 300 caracteres, seis líneas de
+          titular antes del primer dato útil. */}
+      <h1 className="mb-4 max-w-4xl text-2xl font-bold leading-snug text-navy sm:text-3xl">
         {conv.titulo}
       </h1>
 
@@ -287,7 +303,10 @@ export default async function ConvocatoriaPage({
         </div>
         <div className="rounded border border-border bg-cream p-4">
           <dt className="text-sm font-semibold uppercase text-slate">Fuente</dt>
-          <dd className="text-base text-ink">{conv.fuente_codigo}</dd>
+          <dd className="text-base text-ink">
+            <span className="font-semibold uppercase">{conv.fuente_codigo}</span>
+            {nombreFuente && <span className="text-slate"> · {nombreFuente}</span>}
+          </dd>
         </div>
         <div className="rounded border border-border bg-cream p-4">
           <dt className="text-sm font-semibold uppercase text-slate">Publicación</dt>
@@ -303,6 +322,12 @@ export default async function ConvocatoriaPage({
               : conv.plazo_texto
                 ? conv.plazo_texto
                 : "—"}
+            {/* Dentro del <dd>: un <div> de <dl> solo admite <dt> y <dd>. */}
+            {conv.fecha_fin_plazo && (
+              <span className="block">
+                <DiasRestantes fin={conv.fecha_fin_plazo} aprox={conv.fecha_fin_aprox} />
+              </span>
+            )}
           </dd>
           {(conv.fecha_fin_aprox || (!conv.fecha_fin_plazo && conv.plazo_texto)) && (
             <p className="mt-1 text-xs text-slate">
@@ -312,6 +337,12 @@ export default async function ConvocatoriaPage({
             </p>
           )}
         </div>
+        {extras.map(([etiqueta, valor]) => (
+          <div key={etiqueta} className="rounded border border-border bg-cream p-4">
+            <dt className="text-sm font-semibold uppercase text-slate">{etiqueta}</dt>
+            <dd className="text-base text-ink">{valor}</dd>
+          </div>
+        ))}
       </dl>
 
       <div className="flex flex-wrap gap-4">
@@ -323,6 +354,14 @@ export default async function ConvocatoriaPage({
         >
           Ver convocatoria oficial
         </a>
+        {conv.fecha_fin_plazo && (
+          <AnadirCalendario
+            id={conv.id}
+            titulo={conv.titulo}
+            fin={conv.fecha_fin_plazo}
+            url={conv.url_oficial}
+          />
+        )}
         <Link
           href="/"
           className="inline-flex items-center rounded border border-border bg-white px-6 py-3 text-base font-semibold text-navy-700 no-underline hover:border-gold"

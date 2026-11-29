@@ -13,7 +13,30 @@ function fmtInstante(iso: string | null): string {
   });
 }
 
-function EstadoBadge({ estado }: { estado: string | null }) {
+/**
+ * Horas sin leer una fuente a partir de las cuales se avisa. La ingesta es
+ * diaria y la cola de GitHub la retrasa a veces medio día: 48 h es un día
+ * perdido de verdad, no un retraso.
+ */
+export const HORAS_DESFASE = 48;
+
+/** Si la última lectura de una fuente es más vieja que `HORAS_DESFASE`. */
+export function estaDesfasada(f: EstadoFuente, ahora: number): boolean {
+  const ultima = f.ultima_ejecucion ?? f.ultima_ingesta;
+  if (!ultima) return false;
+  return ahora - new Date(ultima).getTime() > HORAS_DESFASE * 3_600_000;
+}
+
+function EstadoBadge({ estado, desfasada }: { estado: string | null; desfasada: boolean }) {
+  // Un «OK» de hace cuatro días no es un OK: BOPA se lee desde un cron local y,
+  // si ese equipo no arranca, la tabla seguía en verde con datos viejos.
+  if (desfasada && estado !== "error") {
+    return (
+      <span className="inline-flex items-center rounded bg-warning-bg px-2 py-1 text-xs font-semibold text-warning">
+        Sin leer +{HORAS_DESFASE} h
+      </span>
+    );
+  }
   const map: Record<string, { label: string; className: string }> = {
     ok: { label: "OK", className: "bg-success-bg text-success" },
     error: { label: "Error", className: "bg-danger-bg text-danger" },
@@ -36,7 +59,7 @@ function EstadoBadge({ estado }: { estado: string | null }) {
   );
 }
 
-export function EstadoTable({ fuentes }: { fuentes: EstadoFuente[] }) {
+export function EstadoTable({ fuentes, ahora }: { fuentes: EstadoFuente[]; ahora: number }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
@@ -60,7 +83,7 @@ export function EstadoTable({ fuentes }: { fuentes: EstadoFuente[] }) {
                 </span>
                 <span className="ml-2 text-slate">{f.nombre}</span>
               </td>
-              <td className="px-4 py-3 font-medium text-ink">{f.total}</td>
+              <td className="px-4 py-3 font-medium text-ink">{f.total.toLocaleString("es-ES")}</td>
               <td className="px-4 py-3 text-slate">
                 {fmtInstante(f.ultima_ejecucion ?? f.ultima_ingesta)}
                 {f.estado === "ok" &&
@@ -72,7 +95,7 @@ export function EstadoTable({ fuentes }: { fuentes: EstadoFuente[] }) {
                   )}
               </td>
               <td className="px-4 py-3">
-                <EstadoBadge estado={f.estado} />
+                <EstadoBadge estado={f.estado} desfasada={estaDesfasada(f, ahora)} />
               </td>
             </tr>
           ))}
