@@ -38,7 +38,12 @@ export async function limitSubscription(request: Request, channel: "email" | "te
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 10000); });
     const rows = await Promise.race([
-      sql`SELECT consumir_cuota_alertas(${JSON.stringify(policies)}::jsonb) AS retry_after`,
+      // `::text::jsonb` y no `::jsonb` a secas: con `::jsonb` el servidor tipa el
+      // parámetro como jsonb y el driver `postgres` serializa el string otra vez,
+      // así que llegaba un jsonb de tipo *string* y la función lo rechazaba
+      // («Invalid quota policy»). Todas las altas daban 503 desde que se dejó el
+      // driver HTTP de Neon (#220). Tipado como texto, el cast lo hace Postgres.
+      sql`SELECT consumir_cuota_alertas(${JSON.stringify(policies)}::text::jsonb) AS retry_after`,
       timeout,
     ]).finally(() => clearTimeout(timer));
     const retryAfter = rows[0]?.retry_after;
