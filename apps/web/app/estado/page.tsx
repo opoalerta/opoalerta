@@ -19,8 +19,18 @@ export const metadata = {
   alternates: { canonical: "/estado" },
 };
 
+/**
+ * El instante del render. La página no caduca y la regenera `/api/revalidar`
+ * al acabar cada ingesta, así que «ahora» es la hora de esa ingesta: justo la
+ * referencia que hace falta para decir qué fuente se ha quedado atrás.
+ */
+function instanteRender(): number {
+  return Date.now();
+}
+
 export default async function Estado() {
   const fuentes = await getEstado();
+  const ahora = instanteRender();
   const baseUrl = getBaseUrl();
 
   const structuredData = [
@@ -60,7 +70,7 @@ export default async function Estado() {
       <JsonLd data={structuredData} />
       <PageHeader
         title="Estado del servicio"
-        lead="Convocatorias ingeridas por fuente y fecha de la última ingesta. La ingesta del BOE corre a diario a las 06:00 UTC."
+        lead="Convocatorias recogidas por fuente y hora de su última lectura. Cada fuente se lee una vez al día; el BOE no publica los domingos."
         breadcrumbs={[{ label: "Inicio", href: "/" }, { label: "Estado del servicio" }]}
       />
 
@@ -77,12 +87,12 @@ export default async function Estado() {
             </span>
             <span>
               <strong className="text-ink">
-                {fuentes.reduce((sum, f) => sum + f.total, 0)}
+                {fuentes.reduce((sum, f) => sum + f.total, 0).toLocaleString("es-ES")}
               </strong>{" "}
-              convocatorias ingeridas en total
+              convocatorias recogidas en total, también las de plazo cerrado
             </span>
           </div>
-          <EstadoTable fuentes={fuentes} />
+          <EstadoTable fuentes={fuentes} ahora={ahora} />
         </>
       )}
     </Container>

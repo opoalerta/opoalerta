@@ -155,7 +155,11 @@ export async function buscarConvocatorias(
   const orderBy =
     orden === "urgencia"
       ? sql.unsafe("fecha_fin_plazo ASC NULLS LAST, fecha_publicacion DESC")
-      : sql.unsafe("fecha_publicacion DESC, fecha_ingesta DESC, id DESC");
+      : // Dentro del mismo día se alternan las fuentes: un boletín que publica
+        // treinta anuncios de golpe (el BOIB del 28/11/2026) llenaba la portada
+        // entera y escondía al resto. `rn_fuente` es la posición de cada fila
+        // dentro de su día y su fuente; ordenar por ella reparte por turnos.
+        sql.unsafe("fecha_publicacion DESC, rn_fuente ASC, fuente_codigo ASC, id DESC");
 
   // La comparación va sin tildes por los dos lados, igual que hacía el cliente
   // al normalizar en NFD: buscar «oposicion» tiene que seguir encontrando
@@ -170,7 +174,11 @@ export async function buscarConvocatorias(
         SELECT id, titulo, organismo, ambito, ccaa,
                fecha_publicacion::text AS fecha_publicacion,
                fecha_fin_plazo::text AS fecha_fin_plazo, fecha_fin_aprox, plazo_texto,
-               url_oficial, fuente_codigo
+               url_oficial, fuente_codigo,
+               row_number() OVER (
+                 PARTITION BY fecha_publicacion, fuente_codigo
+                 ORDER BY fecha_ingesta DESC, id DESC
+               ) AS rn_fuente
         FROM convocatorias
         WHERE (fecha_fin_plazo IS NULL OR fecha_fin_plazo >= CURRENT_DATE - (CASE WHEN fecha_fin_aprox THEN INTERVAL '4 days' ELSE INTERVAL '0 days' END))
           AND (
@@ -212,7 +220,11 @@ export async function buscarConvocatorias(
     ]);
 
     return {
-      items: items as Convocatoria[],
+      // `rn_fuente` solo sirve para ordenar: no viaja al cliente.
+      items: (items as (Convocatoria & { rn_fuente?: unknown })[]).map((c) => {
+        delete c.rn_fuente;
+        return c;
+      }),
       total: (conteo as { total: number }[])[0]?.total ?? 0,
     };
   } catch (err) {
@@ -354,6 +366,37 @@ async function consultarEstado(sql: ClienteNeon): Promise<EstadoFuente[]> {
     // fase del proyecto y, en la portada, el listado de fuentes: cosmético.
     console.error("getEstado:", err);
     return [];
+  }
+}
+
+/**
+ * Convocatorias cuyo plazo termina en los próximos `dias`, la más urgente
+ * primero. Solo las de fecha exacta: con una estimada en días hábiles,
+ * «cierra el jueves» podría ser falso, y en esta sección es justo lo que se
+ * promete.
+ *
+ * La portada no caduca y se regenera tras cada ingesta, así que la ventana es
+ * «a fecha de la última actualización»; la propia sección lo dice.
+ */
+export async function getCierranPronto(dias = 7, limit = 6): Promise<Convocatoria[]> {
+  const sql = clientCacheable();
+  if (!sql) return [];
+  try {
+    const rows = await sql`
+      SELECT id, titulo, organismo, ambito, ccaa,
+             fecha_publicacion::text AS fecha_publicacion,
+             fecha_fin_plazo::text AS fecha_fin_plazo, fecha_fin_aprox, plazo_texto,
+             url_oficial, fuente_codigo
+      FROM convocatorias
+      WHERE fecha_fin_plazo >= CURRENT_DATE
+        AND fecha_fin_plazo <= CURRENT_DATE + make_interval(days => ${dias})
+        AND fecha_fin_aprox IS NOT TRUE
+      ORDER BY fecha_fin_plazo ASC, fecha_publicacion DESC, id DESC
+      LIMIT ${limit}
+    `;
+    return rows as Convocatoria[];
+  } catch (err) {
+    fallo("getCierranPronto", err);
   }
 }
 
