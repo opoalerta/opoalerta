@@ -35,6 +35,8 @@ const AMBITO_LABEL: Record<string, string> = {
 const selectClass =
   "rounded border border-border-strong bg-white px-3 py-2.5 text-base text-ink focus:border-focus focus:ring-2 focus:ring-focus focus:ring-offset-1";
 
+const fmtNum = (n: number) => n.toLocaleString("es-ES");
+
 // Lo que se pide en cada tanda. Coincide con POR_PAGINA del servidor.
 const PASO = 24;
 
@@ -120,41 +122,11 @@ export function ConvocatoriaSearch({ convocatorias, total, fuentes, ambitos, cca
     setOrden("recientes");
   }
 
-  const chipClass = (activo: boolean) =>
-    `rounded-full border px-3 py-1.5 text-sm font-medium transition focus:ring-2 focus:ring-focus focus:ring-offset-1 focus:outline-none ${
-      activo
-        ? "border-gold-dark bg-gold text-navy"
-        : "border-border-strong bg-white text-navy-700 hover:bg-cream"
-    }`;
-
   return (
     <div>
-      {fuentes.length > 1 && (
-        // aria-pressed porque son interruptores, no enlaces: sin él, el estado
-        // activo lo transmitía solo el color.
-        <div role="group" aria-label="Filtrar por fuente" className="mb-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            aria-pressed={!fuente}
-            onClick={() => setFuente("")}
-            className={chipClass(!fuente)}
-          >
-            Todas
-          </button>
-          {fuentes.map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={fuente === f}
-              onClick={() => setFuente(f)}
-              className={chipClass(fuente === f)}
-            >
-              {f.toUpperCase()}
-            </button>
-          ))}
-        </div>
-      )}
-
+      {/* Había además una fila de chips por fuente que hacía lo mismo que el
+          desplegable «Todas las fuentes»: dieciséis botones, dos filas en
+          escritorio y cuatro en móvil antes de llegar al buscador. */}
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="relative grow">
           <label htmlFor="convocatoria-search" className="sr-only">
@@ -255,12 +227,14 @@ export function ConvocatoriaSearch({ convocatorias, total, fuentes, ambitos, cca
         <span>
           {cargando && items.length === 0
             ? "Buscando…"
-            : `${totalActual} ${totalActual === 1 ? "convocatoria" : "convocatorias"}`}
+            : // «Vigentes» porque el archivo cuenta también las de plazo cerrado
+              // y la portada y /convocatorias daban dos cifras sin explicar.
+              `${fmtNum(totalActual)} ${totalActual === 1 ? "convocatoria vigente" : "convocatorias vigentes"}`}
           {query && ` para “${query}”`}
         </span>
         {items.length > 0 && (
           <span className="hidden sm:inline">
-            Mostrando {items.length} de {totalActual}
+            Mostrando {fmtNum(items.length)} de {fmtNum(totalActual)}
           </span>
         )}
       </div>
@@ -272,8 +246,8 @@ export function ConvocatoriaSearch({ convocatorias, total, fuentes, ambitos, cca
         </NoticeBox>
       ) : total === 0 && !hasFilters ? (
         <NoticeBox title="Sin convocatorias cargadas" variant="warning">
-          Aún no hay convocatorias cargadas. La ingesta del BOE corre cada día a las
-          06:00 UTC. Si acabas de desplegar, comprueba que{" "}
+          Aún no hay convocatorias cargadas. La ingesta de los boletines corre una vez
+          al día. Si acabas de desplegar, comprueba que{" "}
           <code>DATABASE_URL</code> está configurada en el entorno.
         </NoticeBox>
       ) : items.length === 0 && !cargando ? (
@@ -299,7 +273,7 @@ export function ConvocatoriaSearch({ convocatorias, total, fuentes, ambitos, cca
                 disabled={cargando}
                 className="rounded bg-gold px-6 py-2.5 text-base font-semibold text-navy hover:bg-navy hover:text-white focus:ring-2 focus:ring-focus focus:ring-offset-1 focus:outline-none disabled:opacity-60"
               >
-                {cargando ? "Cargando…" : `Ver más (${restantes} restantes)`}
+                {cargando ? "Cargando…" : `Ver más (${fmtNum(restantes)} restantes)`}
               </button>
             </div>
           )}

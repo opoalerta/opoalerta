@@ -77,15 +77,16 @@ Todos los componentes están en `app/components/`.
 ### `Header`
 
 - Fondo azul oscuro (`#154273`), texto blanco.
-- Logo textual "OpoAlerta" + subtítulo "Convocatorias de empleo público".
-- Navegación principal: Inicio, Estado del servicio, Código en GitHub.
+- Logo (`LogoHorizontalDark`) a la izquierda.
+- Navegación principal (`NavPrincipal`, componente de cliente): Inicio, Convocatorias, Por puesto, Blog, Sobre el proyecto, Estado y GitHub, por orden de importancia.
+- En móvil la navegación queda tras un botón «Menú» (`aria-expanded`) y se despliega a lo ancho bajo el logo; en escritorio va en línea. Cada enlace tiene 44 px de zona táctil en móvil.
 - Franja amarilla de 4 px en la parte inferior como detalle de identidad institucional.
 
 ### `Footer`
 
 - Fondo azul oscuro, texto blanco, tres columnas en escritorio.
-- Columnas: descripción del proyecto, enlaces del proyecto (Estado, Roadmap, Contribuir, Ver el código), licencias y datos.
-- Nota final: "Proyecto cívico · Open source · Fase 1 · MVP".
+- Columnas: descripción del proyecto con el botón «Invítanos a un café», enlaces del proyecto (convocatorias, por puesto, sobre, estado, blog, RSS, hoja de ruta, contribuir, código) y licencias.
+- Nota final: «Proyecto cívico · Open source».
 
 ### `Container`
 
@@ -113,48 +114,62 @@ Bloque de características con un número en un círculo azul, título y párraf
 
 Tarjeta de convocatoria con:
 
-- Badge de fuente (`BOE`, `BOJA`…).
-- Ámbito/CCAA y fecha de publicación.
-- Título y organismo.
-- Enlace a la URL oficial.
-- Estado hover: borde azul y sombra suave.
+- Badge de fuente (`BOE`, `BOJA`…), ámbito/CCAA y fecha de publicación.
+- Título oficial recortado a 4 líneas (`line-clamp-4`; el completo en `title` y en la ficha) y organismo a 2.
+- Fila de etiquetas, solo si hay dato:
+  - **Tipo de publicación** (`lib/tipo.ts`): Convocatoria, Bolsa, Admitidos, Tribunal, Resultado o Corrección, deducido del título. Borde gris, texto azul.
+  - **Plazo hasta dd/mm/aaaa** (con `≈` si es estimado), fondo verde éxito. Es un hecho y no un estado («abierto»), porque las tarjetas viven en páginas que no caducan.
+- Estado hover: borde dorado y sombra suave.
 
 ### `ConvocatoriaSearch`
 
-Componente cliente (`"use client"`) que combina:
+Componente cliente (`"use client"`) que filtra en Postgres vía `/api/convocatorias`:
 
 - Input de búsqueda con `label` oculto para lectores de pantalla.
-- Botón para limpiar la búsqueda.
-- Contador de resultados.
-- Lista de `ConvocatoriaCard` filtrada por título, organismo o fuente.
-- Normalización de tildes y mayúsculas en el filtro.
+- Desplegables de fuente, ámbito, comunidad y orden («Más recientes» / «Plazo cercano»). La fila de chips por fuente se quitó: duplicaba el desplegable.
+- Botón «Limpiar» cuando hay filtros.
+- Contador `aria-live` en «N convocatorias vigentes» (con separador de miles), para distinguirlo del total del archivo, que incluye las de plazo cerrado.
+- Tarjetas por tandas de 24 con «Ver más». En «Más recientes» las fuentes se alternan dentro de cada día.
+- Formulario de alerta por email o Telegram con los filtros activos.
 
 ### `EstadoTable`
 
 Tabla de fuentes con columnas:
 
 - Fuente (código + nombre).
-- Convocatorias ingeridas.
-- Última ingesta (formateada en hora española).
-- Badge "sin datos" en rojo cuando no hay convocatorias.
+- Convocatorias recogidas.
+- Última ejecución (hora española) y nuevas de esa pasada.
+- Badge de estado: OK (verde), Error (rojo), En curso, o «Sin leer +48 h» (ámbar) cuando la última lectura es más vieja que eso aunque terminara bien.
+
+### `NavPrincipal`, `DiasRestantes` y `AnadirCalendario`
+
+Componentes de cliente. `DiasRestantes` y `AnadirCalendario` dependen de la fecha de hoy y la ficha no caduca, así que se calculan en el navegador (guardia `useSyncExternalStore`, sin efecto). El `.ics` se genera en el navegador, sin ruta de servidor.
 
 ## Estructura de páginas
 
 ### `/` (home)
 
-1. **Hero**: título, descripción y CTA al buscador.
-2. **Aviso MVP**: explica la fase actual, la ingesta diaria y cómo reportar incidencias.
-3. **Buscador y convocatorias**: input funcional + tarjetas de las últimas 30 convocatorias.
-4. **Cómo funciona**: 3 bloques explicando ingesta, normalización y alertas futuras.
-5. **Fuentes oficiales**: listado de BOE y boletines autonómicos con badges de estado (activo/previsto).
-6. **Open source y contribución**: enlaces a GitHub, CONTRIBUTING, Roadmap y Estado.
-7. **FAQ**: 4 preguntas frecuentes sobre precio, datos, alertas y contribución.
+1. **Hero**: etiqueta «Proyecto cívico · Open source», título y descripción.
+2. **Últimas convocatorias**: `ConvocatoriaSearch` + enlace al archivo completo.
+3. **Cierran pronto**: hasta 6 convocatorias con fecha de fin exacta en los próximos 7 días (oculta si no hay).
+4. **Cómo funciona**: 3 bloques (ingesta, normalización, alertas).
+5. **Fuentes oficiales**: una tarjeta por fuente con su estado real, y la lista de comunidades sin boletín propio, sacada de la base.
+6. **Open source y contribución**.
+7. **FAQ**.
+
+### `/convocatorias`
+
+Archivo completo (también plazo cerrado), 50 por página. Paginación con ventana (`1 … 6 7 [8] 9 10 … 428`) y la lista completa de páginas plegada en un `<details>` para que los rastreadores lleguen a cualquiera.
+
+### `/convocatoria/[id]`
+
+H1 con el título oficial a `text-2xl sm:text-3xl`; datos en tarjetas (ámbito, fuente con su nombre, publicación, fin de plazo con días restantes, y cuerpo/grupo/plazas/acceso/titulación cuando constan); botones «Ver convocatoria oficial», «Añadir el plazo al calendario» y «Volver al buscador».
 
 ### `/estado`
 
 1. Breadcrumb.
 2. Título y descripción.
-3. Resumen de totales (fuentes configuradas y convocatorias ingeridas).
+3. Resumen de totales (fuentes y convocatorias recogidas, plazo cerrado incluido).
 4. Tabla de estado de fuentes.
 5. Mensaje de aviso si no hay conexión a base de datos.
 

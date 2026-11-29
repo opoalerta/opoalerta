@@ -36,7 +36,7 @@ const FAQ = [
   {
     question: "¿Cada cuánto se actualiza?",
     answer:
-      "Una vez al día, a las 06:00 UTC. Cada boletín se procesa por separado, así que si uno falla los demás siguen publicándose. El estado de cada fuente y la hora de su última ingesta están en la página de estado del servicio.",
+      "Una vez al día. La ingesta está programada a primera hora, pero la cola de GitHub Actions a veces la retrasa unas horas, y el boletín de Asturias se lee aparte. Cada boletín se procesa por separado, así que si uno falla los demás siguen publicándose. La hora real de la última lectura de cada fuente está en la página de estado del servicio.",
   },
   {
     question: "¿Modificáis el texto de las convocatorias?",
@@ -46,12 +46,12 @@ const FAQ = [
   {
     question: "¿Es fiable el filtro de ámbito?",
     answer:
-      "Hoy no del todo, y preferimos decirlo. El ámbito se asigna según dónde se publicó la convocatoria, no según quién convoca, y el BOE publica muchos procesos selectivos de ayuntamientos que constan como estatales. Si buscas plazas de administración local, no te fíes solo del filtro «Local»: busca también por el nombre del municipio. Está abierto como incidencia y es de lo próximo que se arregla.",
+      "Casi siempre. En el BOE y en la mayoría de boletines autonómicos el ámbito sale de quién convoca: un ayuntamiento es «Local» y una universidad «Universidad», aunque se publique en el BOE. En seis boletines (Andalucía, Canarias, Castilla-La Mancha, Asturias, Extremadura y Galicia) todavía se marca como autonómico todo lo que publican. Si buscas plazas municipales en esas comunidades, busca también por el nombre del municipio.",
   },
   {
     question: "¿Cómo recibo avisos de convocatorias nuevas?",
     answer:
-      "Guarda una búsqueda con tus filtros desde la página principal y deja tu correo. Recibirás un aviso cuando aparezca una convocatoria que encaje. Si prefieres no dar tu email, en /rss.xml tienes un feed con las últimas convocatorias.",
+      "Guarda una búsqueda con tus filtros desde la página principal y elige correo o Telegram. Recibirás un aviso cuando aparezca una convocatoria que encaje. Si prefieres no dar ningún dato, en /rss.xml tienes un feed con las últimas convocatorias.",
   },
   {
     question: "He visto un error en una convocatoria. ¿Qué hago?",
@@ -66,7 +66,7 @@ const FAQ = [
   {
     question: "¿Guardáis datos míos?",
     answer:
-      "Solo el correo de quien se suscribe a una alerta, y únicamente para enviarla. No hace falta cuenta para buscar ni para consultar una convocatoria.",
+      "Solo lo necesario para enviar una alerta: el correo, o el identificador del chat de Telegram, de quien se suscribe, junto con los filtros que eligió. Se borra al darse de baja. No hace falta cuenta para buscar ni para consultar una convocatoria.",
   },
 ];
 
@@ -92,7 +92,10 @@ export default async function Sobre() {
   // Las fuentes se leen de la base de datos en vez de mantener una lista a
   // mano: una fuente nueva aparece aquí sola, y su estado es el real.
   const fuentes = await getEstado();
-  const activas = fuentes.filter((f) => f.estado === "ok");
+  // Todas las que se leen, no solo las que acertaron en la última pasada: un
+  // domingo sin BOE dejaba el recuento en «15 fuentes activas» y el BOE fuera
+  // de la lista. Las que fallaron se señalan, no se esconden.
+  const activas = fuentes;
   const baseUrl = getBaseUrl();
 
   const structuredData = [
@@ -156,7 +159,8 @@ export default async function Sobre() {
           </p>
           <p>
             OpoAlerta lee esos boletines, los normaliza a una misma estructura y los deja
-            buscables en un sitio, con un aviso por correo cuando aparece algo que encaja. No
+            buscables en un sitio, con un aviso por correo o Telegram cuando aparece algo que
+            encaja. No
             sustituye al boletín: cada ficha enlaza al documento oficial, que es el que tiene
             valor legal.
           </p>
@@ -167,9 +171,9 @@ export default async function Sobre() {
         <h2 className="mb-3 text-2xl font-bold text-navy">De dónde salen los datos</h2>
         <p className="mb-4 max-w-3xl text-ink">
           {activas.length > 0
-            ? `Ahora mismo hay ${activas.length} ${
-                activas.length === 1 ? "fuente activa" : "fuentes activas"
-              }. Cada una se lee una vez al día directamente de su boletín:`
+            ? `Ahora mismo se leen ${activas.length} ${
+                activas.length === 1 ? "fuente" : "fuentes"
+              }. Cada una se lee una vez al día directamente de su origen:`
             : "Estas son las fuentes que lee el proyecto, una vez al día y directamente de su boletín:"}
         </p>
 
@@ -182,6 +186,9 @@ export default async function Sobre() {
               >
                 <span className="font-semibold text-navy">{fuente.fuente_codigo.toUpperCase()}</span>
                 <span className="text-slate"> · {fuente.nombre}</span>
+                {fuente.estado === "error" && (
+                  <span className="ml-2 text-xs font-semibold text-danger">con incidencia</span>
+                )}
               </li>
             ))}
           </ul>
@@ -211,13 +218,12 @@ export default async function Sobre() {
             explícita. Si no lo dice, el campo se queda vacío en lugar de estimarlo.
           </p>
           <p>
-            El ámbito es hoy la clasificación menos fiable: se asigna según dónde se publicó
-            la convocatoria y no según quién la convoca, así que los procesos selectivos de
-            ayuntamientos publicados en el BOE constan como estatales. Está{" "}
-            <a href="https://github.com/opoalerta/opoalerta/issues/94">
-              abierto como incidencia
-            </a>
-            .
+            El ámbito sale de quién convoca y no de dónde se publica: un ayuntamiento que
+            anuncia su proceso en el BOE consta como local, no como estatal (
+            <a href="https://github.com/opoalerta/opoalerta/issues/94">#94</a>). Seis
+            boletines autonómicos —Andalucía, Canarias, Castilla-La Mancha, Asturias,
+            Extremadura y Galicia— aún no lo distinguen y marcan como autonómico todo lo que
+            publican.
           </p>
           <p>
             Todo el proceso está en el repositorio y cualquiera puede revisarlo o replicarlo.
