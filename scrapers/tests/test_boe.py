@@ -94,3 +94,34 @@ def test_seccion_1_no_entra(raw_departamentos):
         diario["seccion"] = [s for s in diario["seccion"] if s["codigo"] == "1"]
     assert scraper.parse(raw_departamentos) == []
     assert total == 21
+
+
+def test_dia_sin_boletin_no_es_error(monkeypatch):
+    # Los domingos la API del BOE responde 404: debe acabar en cero
+    # convocatorias, no en una excepción que marque la fuente como rota.
+    import httpx
+
+    import boe
+
+    def falso_get(url, **_):
+        req = httpx.Request("GET", url)
+        resp = httpx.Response(404, request=req)
+        raise httpx.HTTPStatusError("404", request=req, response=resp)
+
+    monkeypatch.setattr(boe, "http_get", falso_get)
+    assert BoeScraper(fecha=date(2026, 11, 29)).run() == []
+
+
+def test_otro_error_http_se_propaga(monkeypatch):
+    import httpx
+
+    import boe
+
+    def falso_get(url, **_):
+        req = httpx.Request("GET", url)
+        resp = httpx.Response(500, request=req)
+        raise httpx.HTTPStatusError("500", request=req, response=resp)
+
+    monkeypatch.setattr(boe, "http_get", falso_get)
+    with pytest.raises(httpx.HTTPStatusError):
+        BoeScraper(fecha=date(2026, 11, 30)).fetch()
