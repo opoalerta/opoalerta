@@ -19,6 +19,8 @@ import sys
 from datetime import UTC, date, datetime
 from typing import Any
 
+import httpx
+
 from common.base import BaseScraper
 from common.http import get as http_get
 from common.runner import execute
@@ -52,7 +54,16 @@ class BoeScraper(BaseScraper):
 
     def fetch(self) -> dict[str, Any]:
         url = API_URL.format(fecha=self.fecha.strftime("%Y%m%d"))
-        return http_get(url, headers={"Accept": "application/json"}).json()
+        try:
+            return http_get(url, headers={"Accept": "application/json"}).json()
+        except httpx.HTTPStatusError as exc:
+            # El BOE no publica los domingos (ni algún festivo): para esas fechas
+            # la API contesta 404 «La información solicitada no existe». Es un
+            # día sin boletín, no un scraper roto; tratarlo como error dejaba la
+            # fuente en rojo en /estado cada domingo.
+            if exc.response.status_code == 404:
+                return {}
+            raise
 
     def parse(self, raw: dict[str, Any]) -> list[dict[str, Any]]:
         registros: list[dict[str, Any]] = []
