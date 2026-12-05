@@ -15,9 +15,9 @@
   },
   "dependencies": {
     "gray-matter": "^4.0.3",
-    "marked": "^18.3.0",
+    "marked": "^18.4.0",
     "next": "16.4.6",
-    "postgres": "^4.1.1",
+    "postgres": "^4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -25,8 +25,8 @@
     "@eslint/eslintrc": "3.3.7",
     "@tailwindcss/postcss": "4.3.5",
     "@tailwindcss/typography": "^0.5.20",
-    "@types/node": "22.20.6",
-    "@types/react": "19.3.2",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "eslint": "9.18.0",
     "eslint-config-next": "16.4.6",
