@@ -78,7 +78,10 @@ _PLAZO_RE = re.compile(
 )
 # La frase debe hablar de presentar solicitudes (el plazo que le importa al
 # opositor), no de otro plazo de la misma disposición.
-_SOLICITUD_RE = re.compile(r"solicitud|presentaci[óo]n|present[ae]|instancia", re.IGNORECASE)
+# «La presente resolución» es contexto de publicación, no un verbo de solicitud.
+_SOLICITUD_RE = re.compile(
+    r"solicitud|presentaci[óo]n|(?!presente\b)present[ae]|instancia", re.IGNORECASE
+)
 # Plazos que NO son el de presentación: subsanación, exclusiones, alegaciones,
 # recursos, reclamaciones, impugnaciones… Si la frase es de estos, se descarta.
 _OTRO_PLAZO_RE = re.compile(
@@ -138,12 +141,15 @@ def extraer_plazo(texto: str) -> dict | None:
     """
     if not texto:
         return None
-    for m in _PLAZO_RE.finditer(texto):
-        frase = _frase(texto, m.start())
-        if not _SOLICITUD_RE.search(frase) or _OTRO_PLAZO_RE.search(frase):
-            continue
-        tipo = "habiles" if "bil" in m.group("tipo").lower() else "naturales"
-        return {"plazo_texto": frase, "dias": _a_numero(m.group("num")), "tipo": tipo}
+    # En el HTML del BOE, el siguiente párrafo puede citar el antiguo plazo
+    # de solicitudes sin que ese contexto corresponda al plazo actual.
+    for parrafo in texto.split("\n\n"):
+        for m in _PLAZO_RE.finditer(parrafo):
+            frase = _frase(parrafo, m.start())
+            if not _SOLICITUD_RE.search(frase) or _OTRO_PLAZO_RE.search(frase):
+                continue
+            tipo = "habiles" if "bil" in m.group("tipo").lower() else "naturales"
+            return {"plazo_texto": frase, "dias": _a_numero(m.group("num")), "tipo": tipo}
     return None
 
 
