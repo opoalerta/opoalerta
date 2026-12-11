@@ -72,8 +72,22 @@ DOGC_API = "https://portaldogc.gencat.cat/eadop-rest/api/dogc/documentDOGC"
 DOGC_DOCUMENT_ID_RE = re.compile(r"documentId=(\d+)")
 
 
-def _texto_plano(fragmento: str) -> str:
-    return html.unescape(re.sub(r"<[^>]+>", " ", fragmento))
+_EPIGRAFE_BOE_RE = re.compile(r"^\d{1,2}(?:\.\d{1,2})+\.?\s+")
+_FIN_BLOQUE_BOE_RE = re.compile(r"</(?:p|li|td|h[1-6]|div)\s*>", re.IGNORECASE)
+
+
+def _texto_plano(fragmento: str, *, bloques_boe: bool = False) -> str:
+    def quitar_etiquetas(bloque: str) -> str:
+        return html.unescape(re.sub(r"<[^>]+>", " ", bloque))
+
+    if not bloques_boe:
+        return quitar_etiquetas(fragmento)
+
+    # Conserva las divisiones del documento, no los saltos del código HTML.
+    return "\n\n".join(
+        _EPIGRAFE_BOE_RE.sub("", " ".join(quitar_etiquetas(bloque).split()))
+        for bloque in _FIN_BLOQUE_BOE_RE.split(fragmento)
+    )
 
 
 def _descargar_dogc(url: str) -> str:
@@ -111,7 +125,7 @@ def _descargar_texto(url: str, fuente: str | None = None) -> str:
     ctype = resp.headers.get("content-type", "").lower()
     if "pdf" in ctype or url.lower().endswith(".pdf"):
         return ""  # de momento no extraemos plazos de PDF
-    return _texto_plano(resp.text)
+    return _texto_plano(resp.text, bloques_boe=fuente == "boe")
 
 
 def main(argv: list[str] | None = None) -> int:
