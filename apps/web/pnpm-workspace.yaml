@@ -8,3 +8,4 @@ allowBuilds:
 # limpio y no tapa avisos que sí importen.
 overrides:
   "js-yaml@<3.15.2": "^3.15.2"
+  "@tailwindcss/typography>postcss-selector-parser": "6.1.6"
